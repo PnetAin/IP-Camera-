@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IP Camera</title>
+<style>
+  html,body{margin:0;height:100%;background:#111;color:#eee;font-family:system-ui,sans-serif}
+  header{display:flex;gap:12px;align-items:center;padding:8px 12px;background:#1c1c1c}
+  header a{color:#8ab4f8;text-decoration:none}
+  main{display:flex;justify-content:center;align-items:center;height:calc(100% - 44px)}
+  img{max-width:100%;max-height:100%;object-fit:contain}
+</style>
+</head>
+<body>
+<header><strong>IP Camera</strong><a href="/snapshot.jpg" download="snapshot.jpg">Save snapshot</a></header>
+<main><img src="/stream.mjpg" alt="Live camera stream"></main>
+</body>
+</html>
