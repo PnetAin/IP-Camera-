@@ -7,8 +7,6 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
-import android.graphics.Bitmap
-import android.graphics.Matrix
 import android.os.IBinder
 import android.os.PowerManager
 import android.util.Log
@@ -28,7 +26,6 @@ import com.ipcamera.security.CertManager
 import com.ipcamera.security.CredentialStore
 import com.ipcamera.server.CameraServer
 import com.ipcamera.server.FrameHub
-import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 
 /** Foreground service: runs the camera + HTTPS server so streaming survives the screen turning off. */
@@ -39,6 +36,7 @@ class CameraService : LifecycleService() {
     private var wakeLock: PowerManager.WakeLock? = null
     private val analysisExecutor = Executors.newSingleThreadExecutor()
     private var lastEncode = 0L
+    private val encoder = JpegEncoder()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
@@ -77,21 +75,15 @@ class CameraService : LifecycleService() {
                         .build()
                 )
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888)
+                .setOutputImageRotationEnabled(true) // CameraX rotates; no per-frame Bitmap rotation
                 .build()
             analysis.setAnalyzer(analysisExecutor) { image ->
                 try {
                     val now = System.currentTimeMillis()
                     if (FrameHub.wanted() && now - lastEncode >= FRAME_INTERVAL_MS) {
                         lastEncode = now
-                        var bmp = image.toBitmap()
-                        val rot = image.imageInfo.rotationDegrees
-                        if (rot != 0) {
-                            bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, Matrix().apply { postRotate(rot.toFloat()) }, true)
-                        }
-                        val out = ByteArrayOutputStream(64 * 1024)
-                        bmp.compress(Bitmap.CompressFormat.JPEG, JPEG_QUALITY, out)
-                        FrameHub.publish(out.toByteArray())
+                        FrameHub.publish(encoder.encode(image, JPEG_QUALITY))
                     }
                 } catch (e: Exception) {
                     Log.w(TAG, "Frame encode failed", e)
@@ -131,7 +123,8 @@ class CameraService : LifecycleService() {
         running = false
         FrameHub.running = false; FrameHub.reset()
         runCatching { provider?.unbindAll() }
-        runCatching { server?.stop() }
+        // Closing TLS sockets does network I/O, which Android forbids on the main thread.
+        server?.let { s -> Thread({ runCatching { s.stop() } }, "server-stop").start() }
         runCatching { wakeLock?.takeIf { it.isHeld }?.release() }
         analysisExecutor.shutdown()
         super.onDestroy()
@@ -143,7 +136,7 @@ class CameraService : LifecycleService() {
         const val ACTION_STOP = "com.ipcamera.STOP"
         private const val TAG = "CameraService"
         private const val CHANNEL = "stream"
-        private const val FRAME_INTERVAL_MS = 66L // ~15 fps cap
+        private const val FRAME_INTERVAL_MS = 40L // ~25 fps cap; camera rate is usually the real limit
         private const val JPEG_QUALITY = 70
         @Volatile var running = false
     }

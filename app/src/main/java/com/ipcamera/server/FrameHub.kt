@@ -4,7 +4,7 @@ import java.util.concurrent.atomic.AtomicInteger
 
 /** Latest-JPEG mailbox shared by the camera analyzer (producer) and HTTP clients (consumers). */
 object FrameHub {
-    class Frame(val seq: Long, val jpeg: ByteArray)
+    class Frame(val seq: Long, val jpeg: ByteArray, val time: Long = System.currentTimeMillis())
 
     val viewers = AtomicInteger(0)
     @Volatile var running = false
@@ -35,6 +35,13 @@ object FrameHub {
             lock.wait(left)
         }
         current?.takeIf { it.seq > afterSeq }
+    }
+
+    /** Latest frame if it is fresher than [maxAgeMs], else waits up to [timeoutMs] for a new one. */
+    fun fresh(maxAgeMs: Long, timeoutMs: Long): Frame? {
+        val cur = synchronized(lock) { current }
+        if (cur != null && System.currentTimeMillis() - cur.time <= maxAgeMs) return cur
+        return await(cur?.seq ?: 0L, timeoutMs)
     }
 
     fun reset() = synchronized(lock) { current = null; seq = 0; lock.notifyAll() }

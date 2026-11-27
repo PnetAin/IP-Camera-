@@ -95,7 +95,7 @@ class CameraServer(
 
     private fun snapshot(): Response {
         FrameHub.demand()
-        val frame = FrameHub.await(0, 4_000) ?: return text(Unavailable, "Camera not ready")
+        val frame = FrameHub.fresh(maxAgeMs = 500, timeoutMs = 4_000) ?: return text(Unavailable, "Camera not ready")
         return newFixedLengthResponse(Response.Status.OK, "image/jpeg", ByteArrayInputStream(frame.jpeg), frame.jpeg.size.toLong())
     }
 

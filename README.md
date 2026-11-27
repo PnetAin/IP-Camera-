@@ -2,7 +2,7 @@
 
 Turns an Android tablet into a LAN IP camera. Live MJPEG stream and snapshots over **HTTPS**, password-protected.
 
-> Status: source written but **not yet compiled or run on a device**. Open in Android Studio (Koala+), let it sync, run on the tablet.
+> Status: builds with Gradle 9.9 / AGP 9.5 on JDK 25 (Android Studio 2026.2 bundled JBR). Not yet tested on a device. Build: `./gradlew assembleDebug`.
 
 ## Use
 1. Install & open the app, grant Camera (and Notifications) permission.
